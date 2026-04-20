@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bio-Rhythm Analytics Engine</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400;600&family=IBM+Plex+Sans:ital,wght@0,300;0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0d1117; --panel:#161b22; --panel2:#1c2128;
+  --border:#30363d; --text:#e6edf3; --muted:#8b949e;
+  --accent:#58a6ff; --green:#3fb950; --cold:#d29922; --red:#f85149;
+  --mono:'IBM Plex Mono',monospace; --sans:'IBM Plex Sans',sans-serif;
+}
+body{background:var(--bg);color:var(--text);font-family:var(--sans);
+  display:flex;flex-direction:column;height:100vh;overflow:hidden}
+
+/* ── HEADER ──────────────────────────────── */
+header{background:var(--panel);border-bottom:1px solid var(--border);
+  padding:12px 20px;display:flex;align-items:center;gap:14px;flex-shrink:0}
+.logo{font-family:var(--mono);font-size:10px;font-weight:600;
+  letter-spacing:.12em;color:var(--green);border:1px solid var(--green);
+  padding:3px 7px;border-radius:3px}
+header h1{font-size:14px;font-weight:500;letter-spacing:.02em}
+.header-right{margin-left:auto;display:flex;align-items:center;gap:10px}
+.batch-btn{font-family:var(--mono);font-size:10px;font-weight:600;
+  letter-spacing:.08em;text-transform:uppercase;padding:6px 12px;
+  background:rgba(63,185,80,.1);border:1px solid rgba(63,185,80,.4);
+  color:var(--green);border-radius:4px;cursor:pointer;transition:.15s}
+.batch-btn:hover{background:rgba(63,185,80,.2)}
+.batch-btn:disabled{opacity:.5;cursor:not-allowed}
+.batch-status{font-family:var(--mono);font-size:10px;color:var(--muted)}
+
+/* ── FILTER BAR ──────────────────────────── */
+.filter-bar{background:var(--panel2);border-bottom:1px solid var(--border);
+  padding:10px 20px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;flex-shrink:0}
+.fg{display:flex;align-items:center;gap:7px}
+.fg label{font-family:var(--mono);font-size:9px;font-weight:600;
+  letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+select{background:var(--panel);border:1px solid var(--border);color:var(--text);
+  font-family:var(--mono);font-size:11px;padding:5px 28px 5px 9px;
+  border-radius:4px;cursor:pointer;appearance:none;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%238b949e' stroke-width='1.5' fill='none'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:right 7px center;
+  min-width:152px;transition:border-color .15s}
+select:focus{outline:none;border-color:var(--accent)}
+.divider{width:1px;height:22px;background:var(--border)}
+.legend{margin-left:auto;display:flex;align-items:center;gap:7px}
+.legend span{font-family:var(--mono);font-size:9px;color:var(--muted)}
+.legend-bar{width:120px;height:10px;border-radius:3px;
+  background:linear-gradient(to right,#c0392b 0%,#e67e22 25%,#f1c40f 48%,
+    #a8d08d 62%,#27ae60 80%,#145a32 100%);border:1px solid var(--border)}
+
+/* ── MAIN ────────────────────────────────── */
+main{flex:1;display:grid;grid-template-columns:1fr 308px;overflow:hidden}
+
+/* ── HEATMAP PANEL ───────────────────────── */
+.hm-panel{padding:20px;overflow:auto;display:flex;flex-direction:column;gap:10px}
+.hm-title-row{display:flex;align-items:center;gap:10px;flex-shrink:0}
+.hm-title{font-family:var(--mono);font-size:9px;font-weight:600;
+  letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.view-badge{font-family:var(--mono);font-size:10px;color:var(--accent);
+  background:rgba(88,166,255,.1);border:1px solid rgba(88,166,255,.3);
+  padding:2px 8px;border-radius:3px}
+.cold-badge{display:none;font-family:var(--mono);font-size:10px;
+  color:var(--cold);background:rgba(210,153,34,.1);
+  border:1px solid rgba(210,153,34,.3);padding:2px 8px;border-radius:3px}
+.cold-badge.on{display:inline-block}
+
+/* Grid */
+.hm-scroll{overflow:auto}
+.hm-grid{display:grid;
+  grid-template-columns:36px repeat(24,34px);
+  grid-template-rows:20px repeat(7,40px);
+  gap:2px;min-width:max-content}
+.hm-corner,.hm-hdr{font-family:var(--mono);font-size:9px;
+  color:var(--muted);display:flex;align-items:center;justify-content:center}
+.hm-day{font-family:var(--mono);font-size:10px;font-weight:600;
+  color:var(--muted);display:flex;align-items:center;padding-left:3px}
+.hm-cell{border-radius:3px;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;cursor:pointer;
+  transition:transform .1s;position:relative;gap:1px}
+.hm-cell:hover{transform:scale(1.12);z-index:10}
+.cell-s{font-family:var(--mono);font-size:10px;font-weight:600;
+  color:rgba(255,255,255,.9);line-height:1}
+.cell-c{font-family:var(--mono);font-size:7px;color:rgba(255,255,255,.45);line-height:1}
+.hm-cell.no-data{background:#1e2430}
+.hm-cell.no-data .cell-s{color:var(--muted);font-size:9px}
+
+/* ── TOOLTIP ─────────────────────────────── */
+.tooltip{display:none;position:fixed;background:var(--panel);
+  border:1px solid var(--border);border-radius:6px;padding:9px 12px;
+  font-family:var(--mono);font-size:11px;pointer-events:none;
+  z-index:999;white-space:nowrap;box-shadow:0 4px 20px rgba(0,0,0,.6)}
+.tt-score{font-size:17px;font-weight:600}
+.tt-lbl{font-size:8px;letter-spacing:.08em;text-transform:uppercase;
+  color:var(--muted);margin-top:1px}
+.tt-sub{color:var(--muted);margin-top:4px;font-size:10px}
+
+/* ── INSIGHTS PANEL ──────────────────────── */
+.ins-panel{background:var(--panel);border-left:1px solid var(--border);
+  display:flex;flex-direction:column;overflow:hidden}
+.ins-hdr{padding:14px 18px;border-bottom:1px solid var(--border);
+  font-family:var(--mono);font-size:9px;font-weight:600;
+  letter-spacing:.12em;text-transform:uppercase;color:var(--muted);flex-shrink:0}
+.ins-body{flex:1;overflow-y:auto;padding:16px 18px;display:flex;
+  flex-direction:column;gap:12px}
+.cold-block{background:rgba(210,153,34,.08);border:1px solid rgba(210,153,34,.3);
+  border-radius:6px;padding:13px;display:none}
+.cold-block.on{display:block}
+.cb-title{font-family:var(--mono);font-size:9px;font-weight:600;
+  color:var(--cold);letter-spacing:.1em;text-transform:uppercase;margin-bottom:7px}
+.cb-text{font-size:12px;color:var(--muted);line-height:1.65;margin-bottom:9px}
+.cb-bar-wrap{background:var(--border);border-radius:99px;height:5px;overflow:hidden}
+.cb-bar{height:100%;background:var(--cold);border-radius:99px;transition:width .4s}
+.cb-pct{font-family:var(--mono);font-size:9px;color:var(--cold);margin-top:4px}
+.peak-row{display:flex;gap:8px}
+.peak-box{flex:1;background:var(--panel2);border:1px solid var(--border);
+  border-radius:6px;padding:10px 8px;text-align:center}
+.pb-val{font-family:var(--mono);font-size:18px;font-weight:600;color:var(--green)}
+.pb-lbl{font-family:var(--mono);font-size:8px;color:var(--muted);
+  text-transform:uppercase;letter-spacing:.08em;margin-top:2px}
+.ic{background:var(--panel2);border:1px solid var(--border);
+  border-radius:6px;padding:12px 14px}
+.ic-tag{font-family:var(--mono);font-size:8px;font-weight:600;
+  letter-spacing:.1em;text-transform:uppercase;color:var(--green);margin-bottom:7px}
+.ic-text{font-size:12px;line-height:1.65;color:var(--text)}
+.ic-text strong{color:var(--accent)}
+.sec-title{font-family:var(--mono);font-size:9px;font-weight:600;
+  letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.hr-bar-row{display:flex;align-items:center;gap:7px;margin-bottom:5px}
+.hr-label{font-family:var(--mono);font-size:9px;color:var(--muted);width:32px}
+.hr-track{flex:1;background:var(--border);border-radius:99px;height:5px;overflow:hidden}
+.hr-fill{height:100%;border-radius:99px}
+.hr-val{font-family:var(--mono);font-size:9px;color:var(--green);width:24px;text-align:right}
+.agent-list{display:flex;flex-direction:column;gap:5px}
+.a-row{display:flex;align-items:center;gap:7px;padding:6px 8px;
+  background:var(--panel2);border:1px solid var(--border);
+  border-radius:4px;cursor:pointer;transition:border-color .15s}
+.a-row:hover{border-color:var(--accent)}
+.a-name{font-size:12px;flex:1}
+.a-type{font-family:var(--mono);font-size:8px;color:var(--muted);
+  background:var(--panel);padding:1px 5px;border-radius:3px}
+.a-score{font-family:var(--mono);font-size:11px;font-weight:600;color:var(--green)}
+hr.div{border:none;border-top:1px solid var(--border);margin:0}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">P-5</div>
+  <h1>Bio-Rhythm Analytics Engine</h1>
+  <div class="header-right">
+    <span class="batch-status" id="batch-status"></span>
+    <button class="batch-btn" id="batch-btn" onclick="runBatch()">▶ Run Batch Job</button>
+  </div>
+</header>
+
+<div class="filter-bar">
+  <div class="fg"><label>Branch</label>
+    <select id="sel-branch" onchange="onBranchChange()"><option value="all">All Branches</option></select>
+  </div>
+  <div class="divider"></div>
+  <div class="fg"><label>Team</label>
+    <select id="sel-team" onchange="onTeamChange()"><option value="all">All Teams</option></select>
+  </div>
+  <div class="divider"></div>
+  <div class="fg"><label>Agent</label>
+    <select id="sel-agent" onchange="loadHeatmap()"><option value="all">All Agents</option></select>
+  </div>
+  <div class="legend">
+    <span>Low</span><div class="legend-bar"></div><span>High</span>
+  </div>
+</div>
+
+<main>
+  <div class="hm-panel">
+    <div class="hm-title-row">
+      <span class="hm-title">Cognitive Bio-Score Heatmap (24 h × 7 d)</span>
+      <span class="view-badge" id="view-badge">All Branches</span>
+      <span class="cold-badge" id="cold-badge">⚠ Cold Start — Branch Avg Applied</span>
+    </div>
+    <div class="hm-scroll">
+      <div class="hm-grid" id="hm-grid"></div>
+    </div>
+    <div style="font-family:var(--mono);font-size:9px;color:var(--muted);margin-top:4px">
+      X-axis: Hour of Day (00:00–23:00) &nbsp;|&nbsp; Y-axis: Day of Week (Mon–Sun) &nbsp;|&nbsp;
+      Grey = no data
+    </div>
+  </div>
+
+  <div class="ins-panel">
+    <div class="ins-hdr">⬡ Actionable Insights</div>
+    <div class="ins-body" id="ins-body"></div>
+  </div>
+</main>
+
+<div class="tooltip" id="tooltip"></div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════════════
+//  STATE & CONSTANTS
+// ═══════════════════════════════════════════════════════════════════════
+const DAY_SHORT = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
+const DAY_FULL  = ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];
+const COLD_THRESHOLD = 10;
+
+let DB = {branches:[], teams:[], agents:[]};
+let lastGrid = null, lastMeta = {};
+
+// ─── Color ──────────────────────────────────────────────────────────────
+function scoreColor(s) {
+  const stops = [[0,[192,57,43]],[35,[230,126,34]],[50,[241,196,15]],
+                 [65,[168,208,141]],[80,[39,174,96]],[100,[20,88,57]]];
+  s = Math.max(0, Math.min(100, s));
+  for (let i=1;i<stops.length;i++){
+    const [lo,cL]=stops[i-1],[hi,cH]=stops[i];
+    if(s<=hi){
+      const t=(s-lo)/(hi-lo);
+      return `rgb(${Math.round(cL[0]+t*(cH[0]-cL[0]))},${Math.round(cL[1]+t*(cH[1]-cL[1]))},${Math.round(cL[2]+t*(cH[2]-cL[2]))})`;
+    }
+  }
+  return 'rgb(20,88,57)';
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  FILTER POPULATION
+// ═══════════════════════════════════════════════════════════════════════
+async function loadFilters() {
+  const res = await fetch('/api/filters');
+  DB = await res.json();
+  populateBranches();
+  populateTeams('all');
+  populateAgents('all','all');
+}
+
+function populateBranches() {
+  const sel = document.getElementById('sel-branch');
+  sel.innerHTML = '<option value="all">All Branches</option>';
+  DB.branches.forEach(b => sel.appendChild(new Option(b.branch_name, b.branch_id)));
+}
+
+function populateTeams(branchId) {
+  const sel = document.getElementById('sel-team');
+  sel.innerHTML = '<option value="all">All Teams</option>';
+  DB.teams
+    .filter(t => branchId==='all' || t.branch_id==branchId)
+    .forEach(t => sel.appendChild(new Option(`${t.team_name} (T${t.team_id})`, t.team_id)));
+}
+
+function populateAgents(branchId, teamId) {
+  const sel = document.getElementById('sel-agent');
+  sel.innerHTML = '<option value="all">All Agents</option>';
+  DB.agents
+    .filter(a => branchId==='all' || a.branch_id==branchId)
+    .filter(a => teamId==='all'   || a.team_id  ==teamId)
+    .forEach(a => {
+      const cold = a.total_modules_completed < COLD_THRESHOLD;
+      sel.appendChild(new Option(a.agent_name + (cold?' ⚠':''), a.agent_id));
+    });
+}
+
+function onBranchChange() {
+  const b = document.getElementById('sel-branch').value;
+  populateTeams(b);
+  populateAgents(b,'all');
+  loadHeatmap();
+}
+function onTeamChange() {
+  const b = document.getElementById('sel-branch').value;
+  const t = document.getElementById('sel-team').value;
+  populateAgents(b,t);
+  loadHeatmap();
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  HEATMAP
+// ═══════════════════════════════════════════════════════════════════════
+async function loadHeatmap() {
+  const bv = document.getElementById('sel-branch').value;
+  const tv = document.getElementById('sel-team').value;
+  const av = document.getElementById('sel-agent').value;
+
+  let url = '/api/heatmap?';
+  if      (av !== 'all') url += `scope=agent&id=${av}`;
+  else if (tv !== 'all') url += `scope=team&id=${tv}`;
+  else if (bv !== 'all') url += `scope=branch&id=${bv}`;
+  else                   url += 'scope=all';
+
+  const res  = await fetch(url);
+  const data = await res.json();
+  lastGrid   = data.grid;
+  lastMeta   = data.meta || {};
+
+  // View badge
+  let badge = 'All Branches';
+  if (av !== 'all') {
+    const ag = DB.agents.find(a=>a.agent_id==av);
+    badge = ag ? ag.agent_name : `Agent ${av}`;
+  } else if (tv !== 'all') {
+    const tm = DB.teams.find(t=>t.team_id==tv);
+    badge = tm ? `Team: ${tm.team_name}` : `Team ${tv}`;
+  } else if (bv !== 'all') {
+    const br = DB.branches.find(b=>b.branch_id==bv);
+    badge = br ? `Branch: ${br.branch_name}` : `Branch ${bv}`;
+  }
+  document.getElementById('view-badge').textContent = badge;
+  document.getElementById('cold-badge').classList.toggle('on', !!data.cold_start);
+
+  renderGrid(data.grid);
+  renderInsights(av, tv, bv, data);
+}
+
+function renderGrid(grid) {
+  const container = document.getElementById('hm-grid');
+  container.innerHTML = '';
+  const tt = document.getElementById('tooltip');
+
+  // Corner
+  const corner = document.createElement('div');
+  corner.className = 'hm-corner'; container.appendChild(corner);
+
+  // Hour headers 0-23
+  for (let h=0;h<24;h++){
+    const el=document.createElement('div');
+    el.className='hm-hdr';
+    el.textContent=String(h).padStart(2,'0');
+    container.appendChild(el);
+  }
+
+  // 7 day rows
+  for (let d=0;d<7;d++){
+    const dayEl=document.createElement('div');
+    dayEl.className='hm-day'; dayEl.textContent=DAY_SHORT[d];
+    container.appendChild(dayEl);
+
+    for (let h=0;h<24;h++){
+      const cell=grid[d][h];
+      const el=document.createElement('div');
+      el.className='hm-cell';
+      if (!cell) {
+        el.classList.add('no-data');
+        el.innerHTML='<span class="cell-s">—</span>';
+      } else {
+        const bg=scoreColor(cell.score);
+        el.style.background=bg;
+        el.innerHTML=`<span class="cell-s">${Math.round(cell.score)}</span>`
+                    +`<span class="cell-c">${cell.count}×</span>`;
+
+        el.addEventListener('mousemove',e=>{
+          tt.style.display='block';
+          tt.style.left=(e.clientX+14)+'px';
+          tt.style.top=(e.clientY-8)+'px';
+          tt.innerHTML=`<div class="tt-score" style="color:${bg}">${cell.score.toFixed(1)}</div>`
+            +`<div class="tt-lbl">Bio-Score</div>`
+            +`<div class="tt-sub">${DAY_FULL[d]}, ${String(h).padStart(2,'0')}:00</div>`
+            +`<div class="tt-sub">${cell.count} session(s)</div>`;
+        });
+        el.addEventListener('mouseleave',()=>{tt.style.display='none'});
+      }
+      container.appendChild(el);
+    }
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  INSIGHTS PANEL
+// ═══════════════════════════════════════════════════════════════════════
+function renderInsights(agentId, teamId, branchId, data) {
+  const body = document.getElementById('ins-body');
+  body.innerHTML = '';
+  const grid = data.grid;
+
+  // Collect cells with data
+  const cells = [];
+  for (let d=0;d<7;d++) for (let h=0;h<24;h++)
+    if (grid[d][h]) cells.push({d, h, ...grid[d][h]});
+
+  if (!cells.length) {
+    body.innerHTML = '<div style="color:var(--muted);font-size:12px">No data yet. Run the batch job first.</div>';
+    return;
+  }
+
+  // Hour averages
+  const hourTot = Array(24).fill(0), hourCnt = Array(24).fill(0);
+  const dayTot  = Array(7).fill(0),  dayCnt  = Array(7).fill(0);
+  cells.forEach(c=>{
+    hourTot[c.h]+=c.score; hourCnt[c.h]++;
+    dayTot[c.d] +=c.score; dayCnt[c.d]++;
+  });
+  const hourAvg = hourTot.map((t,i)=>hourCnt[i]?t/hourCnt[i]:null);
+  const dayAvg  = dayTot .map((t,i)=>dayCnt[i] ?t/dayCnt[i] :null);
+
+  const validH = hourAvg.map((v,i)=>({h:i,v})).filter(x=>x.v!==null).sort((a,b)=>b.v-a.v);
+  const validD = dayAvg .map((v,i)=>({d:i,v})).filter(x=>x.v!==null).sort((a,b)=>b.v-a.v);
+  const topH   = validH[0]?.h ?? 9;
+  const topH2  = validH[1]?.h ?? 10;
+  const topD   = validD[0]?.d ?? 1;
+  const topD2  = validD[1]?.d ?? 3;
+  const lowH   = validH[validH.length-1]?.h ?? 14;
+
+  // ── Cold Start block ────────────────────────────────────────────
+  const agent = agentId!=='all' ? DB.agents.find(a=>a.agent_id==agentId) : null;
+  if (agent && data.cold_start) {
+    const pct = Math.round(agent.total_modules_completed / COLD_THRESHOLD * 100);
+    const block = document.createElement('div');
+    block.className = 'cold-block on';
+    block.innerHTML = `<div class="cb-title">⚠ Cold Start Protocol Active</div>
+      <div class="cb-text"><strong>${agent.agent_name}</strong> has completed
+      <strong>${agent.total_modules_completed}</strong> of <strong>${COLD_THRESHOLD}</strong>
+      required sessions.<br>Displaying Branch Average as baseline.
+      ${COLD_THRESHOLD-agent.total_modules_completed} more sessions needed for a personal profile.</div>
+      <div class="cb-bar-wrap"><div class="cb-bar" style="width:${pct}%"></div></div>
+      <div class="cb-pct">${agent.total_modules_completed} / ${COLD_THRESHOLD} &nbsp;(${pct}%)</div>`;
+    body.appendChild(block);
+  }
+
+  // ── Peak Stat Boxes ─────────────────────────────────────────────
+  const pr = document.createElement('div'); pr.className='peak-row';
+  pr.innerHTML = `
+    <div class="peak-box">
+      <div class="pb-val">${String(topH).padStart(2,'0')}:00</div>
+      <div class="pb-lbl">Peak Hour</div>
+    </div>
+    <div class="peak-box">
+      <div class="pb-val" style="font-size:15px">${DAY_SHORT[topD]}</div>
+      <div class="pb-lbl">Peak Day</div>
+    </div>
+    <div class="peak-box">
+      <div class="pb-val" style="color:var(--red)">${String(lowH).padStart(2,'0')}:00</div>
+      <div class="pb-lbl">Low Period</div>
+    </div>`;
+  body.appendChild(pr);
+
+  // ── Insight Card ─────────────────────────────────────────────────
+  let insightText = '';
+  if (agent) {
+    if (data.cold_start) {
+      insightText = `Based on Branch Average, <strong>${String(topH).padStart(2,'0')}:00–${String(topH+1).padStart(2,'0')}:00</strong> on
+        <strong>${DAY_FULL[topD]}</strong> and <strong>${DAY_FULL[topD2]}</strong> is typically productive.
+        Once <strong>${agent.agent_name}</strong> completes ${COLD_THRESHOLD-agent.total_modules_completed} more sessions,
+        a personal Bio-Rhythm baseline will be established.`;
+    } else {
+      insightText = `<strong>${agent.agent_name}</strong>'s peak cognitive window is
+        <strong>${DAY_FULL[topD]}</strong> and <strong>${DAY_FULL[topD2]}</strong> between
+        <strong>${String(topH).padStart(2,'0')}:00</strong> and <strong>${String(topH2).padStart(2,'0')}:00</strong>.
+        Suggest scheduling complex ULIP training during these slots.
+        Avoid high-stakes assessments at <strong>${String(lowH).padStart(2,'0')}:00</strong>.`;
+    }
+  } else if (teamId !== 'all') {
+    const tm = DB.teams.find(t=>t.team_id==teamId);
+    insightText = `Team <strong>${tm?.team_name||''}</strong> collectively performs best on
+      <strong>${DAY_FULL[topD]}</strong> around <strong>${String(topH).padStart(2,'0')}:00</strong>.
+      Schedule group training sessions during this window to maximise retention.`;
+  } else {
+    insightText = `Across the selected scope, <strong>${DAY_FULL[topD]}</strong> at
+      <strong>${String(topH).padStart(2,'0')}:00–${String(topH2).padStart(2,'0')}:00</strong>
+      shows the highest average Bio-Score.`;
+  }
+  const ic = document.createElement('div'); ic.className='ic';
+  ic.innerHTML=`<div class="ic-tag">📌 Recommendation</div><div class="ic-text">${insightText}</div>`;
+  body.appendChild(ic);
+
+  // ── Hour Ranking (top 6) ─────────────────────────────────────────
+  const hrSec = document.createElement('div');
+  hrSec.innerHTML='<hr class="div"><div class="sec-title" style="margin-bottom:8px">Top Hours by Bio-Score</div>';
+  body.appendChild(hrSec);
+  validH.slice(0,6).forEach(({h,v})=>{
+    const pct=((v-20)/78*100).toFixed(0);
+    const row=document.createElement('div'); row.className='hr-bar-row';
+    row.innerHTML=`<span class="hr-label">${String(h).padStart(2,'0')}h</span>
+      <div class="hr-track"><div class="hr-fill" style="width:${pct}%;background:${scoreColor(v)}"></div></div>
+      <span class="hr-val">${v.toFixed(0)}</span>`;
+    body.appendChild(row);
+  });
+
+  // ── Agent List (when not single-agent view) ──────────────────────
+  if (agentId === 'all') {
+    const agSec=document.createElement('div');
+    agSec.innerHTML='<hr class="div"><div class="sec-title" style="margin-bottom:8px">Agents in View</div>';
+    body.appendChild(agSec);
+    const list=document.createElement('div'); list.className='agent-list';
+    const branchIdNum = branchId==='all'?null:parseInt(branchId);
+    const teamIdNum   = teamId  ==='all'?null:parseInt(teamId);
+    DB.agents
+      .filter(a=>!branchIdNum||a.branch_id===branchIdNum)
+      .filter(a=>!teamIdNum  ||a.team_id  ===teamIdNum)
+      .forEach(a=>{
+        const cold=a.total_modules_completed<COLD_THRESHOLD;
+        const typeMap={};
+        DB.agents.forEach(x=>typeMap[x.agent_id]=x);
+        const row=document.createElement('div'); row.className='a-row';
+        const avgScore=cells.length
+          ? (cells.reduce((s,c)=>s+c.score,0)/cells.length).toFixed(0)
+          : '—';
+        row.innerHTML=`<span class="a-name">${a.agent_name}</span>
+          <span class="a-type" style="${cold?'color:var(--cold)':''}">${cold?'Cold Start':'Active'}</span>
+          <span class="a-score">${a.total_modules_completed} sess.</span>`;
+        row.onclick=()=>{
+          document.getElementById('sel-branch').value=a.branch_id;
+          populateTeams(a.branch_id);
+          document.getElementById('sel-team').value=a.team_id;
+          populateAgents(a.branch_id,a.team_id);
+          document.getElementById('sel-agent').value=a.agent_id;
+          loadHeatmap();
+        };
+        list.appendChild(row);
+      });
+    body.appendChild(list);
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  BATCH JOB
+// ═══════════════════════════════════════════════════════════════════════
+async function runBatch() {
+  const btn = document.getElementById('batch-btn');
+  const st  = document.getElementById('batch-status');
+  btn.disabled = true;
+  st.textContent = 'Running…';
+  try {
+    const res  = await fetch('/api/run_batch', {method:'POST'});
+    const data = await res.json();
+    st.textContent = data.status==='ok' ? '✓ Done' : '✗ Error';
+    if (data.status==='ok') {
+      await loadFilters();
+      await loadHeatmap();
+    }
+  } catch(e) {
+    st.textContent = '✗ Failed';
+  }
+  btn.disabled = false;
+  setTimeout(()=>{ st.textContent=''; }, 4000);
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  INIT
+// ═══════════════════════════════════════════════════════════════════════
+(async () => {
+  await loadFilters();
+  await loadHeatmap();
+})();
+</script>
+</body>
+</html>
